@@ -194,12 +194,84 @@ test('disconnects client if upstream dies mid-body', TIMEOUT, function(t) {
   }
 })
 
-function setup(t, timestamp, handler, ready) {
+test('504s if a lookup never finishes', TIMEOUT, function(t) {
+  setup(t, '2003', echo, function(get) {
+    lookup = function() {}
+
+    get('http://a.com/', function(err, res) {
+      t.equal(res.statusCode, 504)
+      t.end()
+    })
+  }, 200)
+})
+
+test('504s if upstream never responds', TIMEOUT, function(t) {
+  var dropped = 0
+
+  setup(t, '2003', upstream, function(get, host) {
+    lookup = found([memento(host, '/page', '2003-01-01')])
+
+    get(ASSET + 'a', function(err, res) {
+      t.equal(res.statusCode, 504, 'asset times out')
+
+      get('http://a.com/', function(err, res) {
+        t.equal(res.statusCode, 504, 'page times out')
+
+        setTimeout(function() {
+          t.equal(dropped, 2, 'upstream requests are dropped')
+          t.end()
+        }, 100)
+      })
+    })
+  }, 200)
+
+  function upstream(req) {
+    req.socket.on('close', function() { dropped++ })
+  }
+})
+
+test('disconnects client if upstream stalls mid-body', TIMEOUT, function(t) {
+  setup(t, '2003', upstream, function(get) {
+    get(ASSET + 'a', function(err) {
+      t.ok(err)
+      t.end()
+    })
+  }, 200)
+
+  function upstream(req, res) {
+    res.writeHead(200, {'content-length': 100})
+    res.write('partial')
+  }
+})
+
+test('allows slow responses that keep moving', TIMEOUT, function(t) {
+  setup(t, '2003', upstream, function(get) {
+    get(ASSET + 'a', function(err, res, body) {
+      t.error(err)
+      t.equal(body, '.....')
+      t.end()
+    })
+  }, 400)
+
+  function upstream(req, res) {
+    var sent = 0
+      , timer = setInterval(function() {
+          res.write('.')
+
+          if(++sent === 5) {
+            clearInterval(timer)
+            res.end()
+          }
+        }, 150)
+  }
+})
+
+function setup(t, timestamp, handler, ready, timeout) {
   var upstream = http.createServer(handler)
 
   upstream.listen(0, '127.0.0.1', function() {
     var host = '127.0.0.1:' + upstream.address().port
-      , proxy = peabody(timestamp, null, host)
+      , proxy = peabody(timestamp, null, host, timeout)
 
     proxy.listen(0, '127.0.0.1', function() {
       t.on('end', function() {

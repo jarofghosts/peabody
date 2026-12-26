@@ -27,6 +27,8 @@ internet of `<time>`!
 
 * `--fuzz <days>` - Allow `<days>` fuzziness in time travel
 * `--port <port>` - Listen on port `<port>`, default 7183
+* `--address <address>` - Listen on `<address>`, default 127.0.0.1. Use `0.0.0.0`
+  to let other machines connect
 * `--version` - Print version information
 * `--help` - Print help text
 

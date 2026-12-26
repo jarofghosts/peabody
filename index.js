@@ -8,51 +8,57 @@ var timeNear = require('./lib/time-near')
 
 var WAYBACK_HOST = 'web.archive.org'
   , MAX_REDIRECTS = 10
+  , TIMEOUT = 60 * 1000
   , isAsset = /\/web\/\d{14}/
   , isMemento = /(^|\s)memento(\s|$)/
 
 module.exports = peabody
 
-function peabody(timestamp, fuzz, _host) {
+function peabody(timestamp, fuzz, _host, _timeout) {
   var host = _host || WAYBACK_HOST
+    , timeout = _timeout || TIMEOUT
 
   return http.createServer(handler)
 
   function handler(req, res) {
     if(!isAsset.test(req.url)) {
-      return memento(req.url, timestamp, once(checkSites))
+      return memento(req.url, timestamp, limit(checkSites, timeout))
     }
 
     getAsset('http://' + host + url.parse(req.url).path, 0)
 
     function checkSites(err, sites) {
-      var site = !err && closest(sites, timestamp)
+      if(err) {
+        return fail(err, res)
+      }
+
+      var site = closest(sites, timestamp)
 
       if(!site || !timeNear(site.datetime, timestamp, fuzz)) {
         return notFound(res)
       }
 
-      request.get(site.href, once(respond))
+      fetch(site.href, timeout, respond)
     }
 
     function respond(err, response) {
       if(err) {
-        return notFound(res)
+        return fail(err, res)
       }
 
-      send(response, res)
+      send(response, res, timeout)
     }
 
     function getAsset(assetUrl, redirects) {
-      request.get(assetUrl, once(assetRespond))
+      fetch(assetUrl, timeout, assetRespond)
 
       function assetRespond(err, response) {
         if(err) {
-          return notFound(res)
+          return fail(err, res)
         }
 
         if(!isRedirect(response)) {
-          return send(response, res)
+          return send(response, res, timeout)
         }
 
         if(redirects >= MAX_REDIRECTS) {
@@ -90,26 +96,59 @@ function escapeBytes(str) {
   })
 }
 
-function send(response, res) {
+function fetch(uri, timeout, cb) {
+  var req = request.get(uri, limit(function(err, response) {
+    if(err && err.timeout) req.destroy()
+
+    cb(err, response)
+  }, timeout))
+}
+
+function send(response, res, timeout) {
   // if upstream dies mid-body, `end` never fires, so drop the client as well
   response.on('close', function() {
     if(!response.complete) res.destroy()
+  })
+
+  // a stalled upstream is dead, but one paused by a slow client is not
+  response.setTimeout(timeout, function() {
+    if(!res.writableNeedDrain) response.destroy()
   })
 
   res.writeHead(response.statusCode, response.headers)
   response.pipe(res)
 }
 
+// calls `fn` exactly once, with an error if nothing happens within `timeout`.
 // hyperquest can call back with an error after it has already responded
-function once(fn) {
+function limit(fn, timeout) {
   var called = false
+    , timer = setTimeout(expire, timeout)
 
-  return function() {
+  return done
+
+  function done() {
     if(called) return
 
     called = true
+    clearTimeout(timer)
     fn.apply(null, arguments)
   }
+
+  function expire() {
+    var err = new Error('upstream timed out')
+
+    err.timeout = true
+    done(err)
+  }
+}
+
+function fail(err, res) {
+  if(!err.timeout) return notFound(res)
+
+  res.writeHead(504, {'content-type': 'text/plain'})
+
+  res.end('Archive timed out')
 }
 
 function notFound(res) {

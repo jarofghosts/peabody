@@ -23,6 +23,13 @@ test('allows override of fuzziness', function(t) {
   t.ok(!timeNear(Date.now(), Date.now() + days(149), days(100)))
 })
 
+test('allows zero fuzziness', function(t) {
+  t.plan(2)
+
+  t.ok(timeNear(5000, 5000, 0))
+  t.ok(!timeNear(5000, 6000, 0))
+})
+
 test('understands a bare year', function(t) {
   t.plan(2)
 
