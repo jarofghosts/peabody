@@ -11,7 +11,7 @@
     "test": "test"
   },
   "scripts": {
-    "test": "covert test/index.js && tape test/proxy.js test/cli.js"
+    "test": "covert test/index.js && tape test/proxy.js test/https.js test/cli.js"
   },
   "repository": {
     "type": "git",
@@ -31,7 +31,8 @@
   "dependencies": {
     "hyperquest": "^0.3.0",
     "memento-client": "0.0.1",
-    "minimist": "^1.2.8"
+    "minimist": "^1.2.8",
+    "node-forge": "^1.4.5"
   },
   "devDependencies": {
     "covert": "^1.0.1",

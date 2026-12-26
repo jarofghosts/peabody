@@ -1,6 +1,8 @@
 var spawn = require('child_process').spawn
   , path = require('path')
   , net = require('net')
+  , fs = require('fs')
+  , os = require('os')
 
 var test = require('tape')
 
@@ -54,6 +56,33 @@ test('only listens on 127.0.0.1 by default', TIMEOUT, function(t) {
   }, t)
 })
 
+test('--https creates a private ca, then reuses it', TIMEOUT, function(t) {
+  var home = fs.mkdtempSync(path.join(os.tmpdir(), 'peabody-test-'))
+    , env = Object.assign({}, process.env, {HOME: home, USERPROFILE: home})
+    , keyPath = path.join(home, '.peabody', 'ca-key.pem')
+    , certPath = path.join(home, '.peabody', 'ca.pem')
+
+  t.on('end', function() { fs.rmSync(home, {recursive: true}) })
+
+  start(['--https', '2003'], function(port, stop) {
+    var key = fs.readFileSync(keyPath, 'utf8')
+      , cert = fs.readFileSync(certPath, 'utf8')
+
+    stop()
+
+    if(process.platform !== 'win32') {
+      t.equal(fs.statSync(keyPath).mode & 0o777, 0o600)
+    }
+
+    start(['--https', '2003'], function(port, stop) {
+      t.equal(fs.readFileSync(keyPath, 'utf8'), key)
+      t.equal(fs.readFileSync(certPath, 'utf8'), cert)
+      stop()
+      t.end()
+    }, t, env)
+  }, t, env)
+})
+
 function rejects(name, args) {
   test('rejects: peabody ' + args.join(' '), TIMEOUT, function(t) {
     run(args, function(code, stderr) {
@@ -89,8 +118,10 @@ function run(args, cb) {
   })
 }
 
-function start(args, cb, t) {
-  var child = spawn(process.execPath, [BIN, '--port', '0'].concat(args))
+function start(args, cb, t, env) {
+  var child = spawn(process.execPath, [BIN, '--port', '0'].concat(args), {
+        env: env || process.env
+    })
     , stdout = ''
     , started = false
 

@@ -5,6 +5,7 @@ var memento = require('memento-client')
   , request = require('hyperquest')
 
 var timeNear = require('./lib/time-near')
+  , tunnel = require('./lib/tunnel')
 
 var WAYBACK_HOST = 'web.archive.org'
   , MAX_REDIRECTS = 10
@@ -14,11 +15,14 @@ var WAYBACK_HOST = 'web.archive.org'
 
 module.exports = peabody
 
-function peabody(timestamp, fuzz, _host, _timeout) {
+function peabody(timestamp, fuzz, _host, _timeout, ca) {
   var host = _host || WAYBACK_HOST
     , timeout = _timeout || TIMEOUT
+    , server = http.createServer(handler)
 
-  return http.createServer(handler)
+  if(ca) server.on('connect', tunnel(ca, handler))
+
+  return server
 
   function handler(req, res) {
     if(!isAsset.test(req.url)) {
@@ -114,6 +118,10 @@ function send(response, res, timeout) {
   response.setTimeout(timeout, function() {
     if(!res.writableNeedDrain) response.destroy()
   })
+
+  // browsers would remember these for the real site, long after the proxy is off
+  delete response.headers['strict-transport-security']
+  delete response.headers['alt-svc']
 
   res.writeHead(response.statusCode, response.headers)
   response.pipe(res)

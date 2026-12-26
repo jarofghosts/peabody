@@ -2,21 +2,24 @@
 
 var path = require('path')
   , fs = require('fs')
+  , os = require('os')
 
 var argParser = require('minimist')
 
 var toMs = require('../lib/time-near').toMs
+  , loadCA = require('../lib/load-ca')
   , peabody = require('../')
 
 var package = require('../package.json')
 
 var DAY = 24 * 60 * 60 * 1000
 
-var options = argParser(process.argv.slice(2))
+var options = argParser(process.argv.slice(2), {boolean: ['https']})
   , port = options.port === undefined ? 7183 : options.port
   , address = options.address === undefined ? '127.0.0.1' : options.address
   , time = options._.join(' ')
   , fuzz
+  , ca
 
 if(options.version) return version()
 if(!options._.length || options.help) return help()
@@ -33,10 +36,18 @@ if(options.fuzz !== undefined) {
   fuzz = options.fuzz * DAY
 }
 
-var server = peabody(toMs(time), fuzz)
+if(options.https) ca = loadCA(path.join(os.homedir(), '.peabody'))
+
+var server = peabody(toMs(time), fuzz, null, null, ca)
 
 server.listen(port, address, function() {
   console.log('Mr. Peabody listening on port ' + server.address().port)
+
+  if(!ca) return
+
+  if(ca.created) console.log('Created a new certificate authority')
+
+  console.log('For https, your browser must trust ' + ca.certPath)
 })
 
 // digits alone must be a year or a millisecond timestamp. others, such as
