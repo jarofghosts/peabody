@@ -11,7 +11,7 @@
     "test": "test"
   },
   "scripts": {
-    "test": "covert test/index.js"
+    "test": "covert test/index.js && tape test/proxy.js"
   },
   "repository": {
     "type": "git",
