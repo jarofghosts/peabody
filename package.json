@@ -31,7 +31,7 @@
   "dependencies": {
     "hyperquest": "^0.3.0",
     "memento-client": "0.0.1",
-    "minimist": "^0.1.0"
+    "minimist": "^1.2.8"
   },
   "devDependencies": {
     "covert": "^1.0.1",
